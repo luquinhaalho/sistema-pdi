@@ -1,9 +1,13 @@
 """Configurações carregadas de variáveis de ambiente (nunca de código-fonte)."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/core/config.py → raiz do repositório (sistema-pdi)
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -15,7 +19,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -56,6 +60,14 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         """Lista de origens CORS a partir de string separada por vírgula."""
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def upload_path(self) -> Path:
+        """Pasta de evidências, sempre resolvida a partir da raiz do repositório."""
+        raw = Path(self.upload_dir)
+        if raw.is_absolute():
+            return raw
+        return (REPO_ROOT / raw).resolve()
 
 
 @lru_cache

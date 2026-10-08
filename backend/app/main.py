@@ -9,20 +9,22 @@ from app.api.v1 import api_router
 from app.core.config import get_settings
 from app.core.errors import (
     database_exception_handler,
+    http_exception_handler,
     integrity_exception_handler,
     unhandled_exception_handler,
     validation_exception_handler,
 )
 from app import models as _models  # noqa: F401  — registra mapeamentos SQLAlchemy
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 settings = get_settings()
 
 app = FastAPI(
     title=settings.app_name,
     description=(
-        "API REST do monitoramento do PDI. Autenticação JWT e RBAC via "
-        "`pessoa_login.perfil` serão ligados nas próximas rotas. "
-        "Documentação interativa: /docs (Swagger) e /redoc."
+        "API REST do monitoramento do PDI. Autenticação JWT com senha em "
+        "`pessoa.senha_hash` e RBAC via `pessoa_login.perfil`. "
+        "No Swagger, use Authorize com o Bearer token do `/api/v1/auth/login`."
     ),
     version="0.1.0",
     docs_url="/docs",
@@ -38,6 +40,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(IntegrityError, integrity_exception_handler)
 app.add_exception_handler(SQLAlchemyError, database_exception_handler)

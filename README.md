@@ -34,6 +34,6 @@ sistema-pdi/
 2. Copie `.env.example` para `.env` e ajuste credenciais e `JWT_SECRET_KEY`.
 3. Crie um ambiente virtual, instale `backend/requirements.txt` e suba a API (comandos detalhados em `backend/README.md`).
 
-## Autenticação (plano)
+## Autenticação
 
-Verificação de senha em `pessoa.senha_hash` (VARCHAR 200, bcrypt). Papel de acesso em `pessoa_login.perfil`. A coluna `pessoa_login.senha` (VARCHAR 45) **não** é usada para autenticar: não comporta hash seguro e o hash oficial está em `pessoa`. Detalhes em `backend/README.md`.
+Já implementada: `POST /api/v1/auth/login` e `GET /api/v1/auth/me`. Senha em `pessoa.senha_hash` (bcrypt); RBAC em `pessoa_login.perfil`. Detalhes e seed do admin em `backend/README.md`.

@@ -11,6 +11,31 @@ def _body(code: str, message: str) -> dict:
     return {"error": {"code": code, "message": message}}
 
 
+def _from_http_detail(detail: object, fallback_code: str) -> dict:
+    """Normaliza `HTTPException.detail` (str ou dict) para o envelope padrão."""
+    if isinstance(detail, dict):
+        code = str(detail.get("code") or fallback_code)
+        message = str(detail.get("message") or detail.get("detail") or "Erro na requisição.")
+        return _body(code, message)
+    return _body(fallback_code, str(detail) if detail else "Erro na requisição.")
+
+
+async def http_exception_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """401/403/404 etc. no mesmo formato `{error: {code, message}}`."""
+    fallback = {
+        401: "UNAUTHORIZED",
+        403: "FORBIDDEN",
+        404: "NOT_FOUND",
+        409: "CONFLICT",
+    }.get(exc.status_code, "HTTP_ERROR")
+    headers = getattr(exc, "headers", None)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=_from_http_detail(exc.detail, fallback),
+        headers=headers,
+    )
+
+
 async def validation_exception_handler(
     _request: Request, _exc: RequestValidationError
 ) -> JSONResponse:
@@ -38,10 +63,7 @@ async def database_exception_handler(_request: Request, _exc: SQLAlchemyError) -
 
 
 async def unhandled_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
-    """Última linha de defesa. Nunca inclui traceback na resposta.
-
-    `HTTPException` segue o fluxo normal do FastAPI (401/403 das rotas).
-    """
+    """Última linha de defesa. Nunca inclui traceback na resposta."""
     if isinstance(exc, (HTTPException, StarletteHTTPException)):
         raise exc
     return JSONResponse(
