@@ -42,7 +42,8 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 | Modelo | Tabela |
 |---|---|
-| `ObjetivoEstrategico` | `objetivos_estrategicos` |
+| `Pdi` | `pdi` (exceção: `database/alter_pdi.sql`) |
+| `ObjetivoEstrategico` | `objetivos_estrategicos` (`id_pdi` → `pdi`) |
 | `ObjetivoMeta` | `objetivo_metas` |
 | `Indicador` | `indicadores` |
 | `Pessoa` | `pessoa` |
@@ -56,7 +57,7 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 | `PessoaMetaIndicador` | `pessoa_meta_indicador` |
 | `ExecucaoMetaIndicador` | `execucao_meta_indicador` |
 
-`id_unidade` é `INT` sem tabela `unidade`. Responsável/apoio de indicador: `indicador_pessoa.tipo_de_responsabilidade`.
+`id_unidade` aponta para o `id_pessoa` de um órgão cadastrado como `categoria=Unidade` (detalhe em `pessoa_juridica`; CNPJ opcional). Listagem: `GET /api/v1/unidades`. Responsável/apoio de indicador: `indicador_pessoa.tipo_de_responsabilidade`.
 
 ## Autenticação JWT e RBAC
 
@@ -105,7 +106,8 @@ Todas exigem JWT, exceto `POST /api/v1/auth/login` e `GET /health`.
 
 | Área | Prefixo | Quem escreve |
 |---|---|---|
-| Objetivos | `/api/v1/objetivos` | Administrador, Gestor Estratégico |
+| PDI (ciclos) | `/api/v1/pdis` | Administrador, Gestor Estratégico (demais só leem) |
+| Objetivos | `/api/v1/objetivos` | Administrador, Gestor Estratégico (`?id_pdi=` filtra o ciclo) |
 | Metas | `/api/v1/metas` | Administrador, Gestor Estratégico |
 | Indicadores | `/api/v1/indicadores` | Administrador, Gestor Estratégico |
 | Planejamento | `/api/v1/planejamentos` | Administrador, Gestor Estratégico, Gestor de Unidade (própria unidade) |
@@ -130,4 +132,24 @@ Cobrem token ausente/inválido/expirado, perfil sem permissão e falha de banco 
 ## ETL em script
 
 `padronizador.py` e `popular.py` foram descartados. Um ETL novo, em arquivo, vai em `scripts_etl/` depois. A importação operacional da planilha já está em `POST /api/v1/importacao/planilha`.
+
+## Ciclos de PDI
+
+Exceção de schema em `database/alter_pdi.sql` (tabela `pdi` + `objetivos_estrategicos.id_pdi`).
+
+Desenho escolhido: o **objetivo** pertence a um ciclo (`id_pdi`). O planejamento por unidade (`planejamento_meta`) continua igual; o filtro da tela Objetivos é pelo PDI do objetivo.
+
+### Aplicar no MySQL
+
+```powershell
+cd C:\Users\Luchaos\Documents\workspace\sistema-pdi\backend
+# rode o SQL alter_pdi.sql no cliente MySQL (cria PDI 2024-2027 e vincula objetivos existentes)
+```
+
+### Criar o próximo PDI
+
+1. No front: menu **PDIs** (Admin / Gestor Estratégico) → **Novo PDI** (anos início/fim).
+2. Ou API: `POST /api/v1/pdis` com `{ "ano_inicio": 2028, "ano_fim": 2031, "nome": "PDI 2028-2031" }`.
+3. Na tela **Objetivos**, selecione o novo ciclo no dropdown e cadastre os objetivos daquele PDI.
+4. Objetivos de ciclos anteriores permanecem no PDI antigo; não misture ciclos no mesmo objetivo.
 

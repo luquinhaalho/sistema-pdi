@@ -19,7 +19,7 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthenticatedUser
@@ -97,6 +97,8 @@ def importar_planilha(
 
     resultado = ImportacaoPlanilhaOut()
     agora = datetime.now()
+    id_unidade = _id_unidade_importacao(db, user, agora)
+    id_pdi = _pdi_para_importacao(db)
     objetivos = {item.codigo: item for item in db.scalars(select(ObjetivoEstrategico)).all()}
     metas = {item.codigo: item for item in db.scalars(select(ObjetivoMeta)).all()}
     pessoas: dict[str, int | None] = {}
@@ -126,6 +128,7 @@ def importar_planilha(
             macroprocesso=macro_informado or macroprocesso_de_codigo(codigo_objetivo),
             atualizar_descricao=bool(descricao_informada),
             agora=agora,
+            id_pdi=id_pdi,
         )
 
         descricao_meta = _separar_meta(_chave(row, "Meta", "Meta / Valor de Referência (ano)"))
@@ -148,7 +151,7 @@ def importar_planilha(
         responsavel_id = None
         if indicador is not None:
             responsavel_id = _vincular_responsavel(
-                db, user, indicador.id_indicador, row, pessoas, resultado, agora
+                db, user, indicador.id_indicador, row, pessoas, resultado, agora, id_unidade
             )
 
         if not formato_ufj and not aplicar_planejamento:
@@ -189,7 +192,7 @@ def importar_planilha(
 
     if amostras:
         resultado.planejamentos_objetivo = _sincronizar_monitoramento(
-            db, user, amostras, lancamentos, resultado, agora
+            db, user, amostras, lancamentos, resultado, agora, id_unidade
         )
 
     db.commit()
@@ -289,6 +292,27 @@ def _data(bruto: str, padrao: datetime) -> datetime:
     return padrao
 
 
+def _pdi_para_importacao(db: Session) -> int:
+    """Usa o PDI 2024–2027 se existir; senão o ciclo mais recente."""
+    from app.models.pdi import Pdi
+
+    atual = db.scalar(
+        select(Pdi).where(Pdi.ano_inicio == 2024, Pdi.ano_fim == 2027).limit(1)
+    )
+    if atual is not None:
+        return atual.id_pdi
+    recente = db.scalar(select(Pdi).order_by(Pdi.ano_inicio.desc(), Pdi.id_pdi.desc()).limit(1))
+    if recente is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "VALIDATION_ERROR",
+                "message": "Cadastre um ciclo de PDI antes de importar a planilha.",
+            },
+        )
+    return recente.id_pdi
+
+
 def _upsert_objetivo(
     db: Session,
     cache: dict[str, ObjetivoEstrategico],
@@ -299,6 +323,7 @@ def _upsert_objetivo(
     macroprocesso: str,
     atualizar_descricao: bool,
     agora: datetime,
+    id_pdi: int,
 ) -> ObjetivoEstrategico:
     objetivo = cache.get(codigo)
     macro = macroprocesso[:100]
@@ -307,6 +332,7 @@ def _upsert_objetivo(
             codigo=codigo,
             descricao=descricao,
             macroprocesso=macro,
+            id_pdi=id_pdi,
             data_lancamento=agora,
         )
         db.add(objetivo)
@@ -431,10 +457,21 @@ def _upsert_indicador(
     return indicador
 
 
-def _email_unidade(nome: str) -> str:
+def _email_pessoa(nome: str) -> str:
     base = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
-    base = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-") or "unidade"
+    base = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-") or "pessoa"
     return f"{base[:80]}@pdi.local"
+
+
+def _id_unidade_importacao(db: Session, user: AuthenticatedUser, agora: datetime) -> int:
+    """Usa a unidade do importador; se não for órgão cadastrado, cria a padrão."""
+    from app.services.unidades import garantir_unidade
+
+    atual = db.get(Pessoa, user.pessoa.id_unidade)
+    if atual is not None and atual.categoria == CategoriaPessoa.UNIDADE:
+        return atual.id_pessoa
+    unidade = garantir_unidade(db, "Administração Central", agora=agora)
+    return unidade.id_pessoa
 
 
 def _garantir_pessoa(
@@ -444,22 +481,24 @@ def _garantir_pessoa(
     cache: dict[str, int | None],
     resultado: ImportacaoPlanilhaOut,
     agora: datetime,
+    id_unidade: int,
 ) -> int | None:
+    """Responsável da planilha vira pessoa (não unidade)."""
     if nome in cache:
         return cache[nome]
     existente = db.scalar(select(Pessoa).where(Pessoa.nome == nome))
     if existente is not None:
         cache[nome] = existente.id_pessoa
         return existente.id_pessoa
-    email = _email_unidade(nome)
+    email = _email_pessoa(nome)
     if db.scalar(select(Pessoa.id_pessoa).where(Pessoa.email == email)) is not None:
-        email = _email_unidade(f"{nome}-{len(cache)}")
+        email = _email_pessoa(f"{nome}-{len(cache)}")
     pessoa = Pessoa(
         email=email,
         senha_hash=hash_password(secrets.token_urlsafe(24)),
-        id_unidade=user.pessoa.id_unidade,
+        id_unidade=id_unidade,
         nome=nome[:100],
-        categoria=CategoriaPessoa.UNIDADE,
+        categoria=CategoriaPessoa.EXTERNO,
         tipo=TipoPessoa.NAO_INFORMADA,
         data_lancamento=agora,
     )
@@ -470,6 +509,12 @@ def _garantir_pessoa(
     return pessoa.id_pessoa
 
 
+def _proximo_id_indicador_pessoa(db: Session) -> int:
+    """A coluna não é AUTO_INCREMENT no MySQL em uso."""
+    atual = db.scalar(select(func.max(IndicadorPessoa.idindicador_pessoa))) or 0
+    return int(atual) + 1
+
+
 def _vincular_responsavel(
     db: Session,
     user: AuthenticatedUser,
@@ -478,6 +523,7 @@ def _vincular_responsavel(
     cache: dict[str, int | None],
     resultado: ImportacaoPlanilhaOut,
     agora: datetime,
+    id_unidade: int,
 ) -> int | None:
     nomes = [
         parte.strip()
@@ -489,7 +535,7 @@ def _vincular_responsavel(
         if len(nome) > 100:
             resultado.pessoas_nao_encontradas.append(nome)
             continue
-        pessoa_id = _garantir_pessoa(db, user, nome, cache, resultado, agora)
+        pessoa_id = _garantir_pessoa(db, user, nome, cache, resultado, agora, id_unidade)
         if pessoa_id is None:
             continue
         primeiro = primeiro or pessoa_id
@@ -504,12 +550,14 @@ def _vincular_responsavel(
             continue
         db.add(
             IndicadorPessoa(
+                idindicador_pessoa=_proximo_id_indicador_pessoa(db),
                 indicadores_id_indicador=id_indicador,
                 pessoa_id_pessoa=pessoa_id,
                 tipo_de_responsabilidade=TipoResponsabilidade.RESPONSAVEL,
                 data_lancamento=agora,
             )
         )
+        db.flush()
         resultado.vinculos_pessoa += 1
     return primeiro
 
@@ -521,6 +569,7 @@ def _sincronizar_monitoramento(
     lancamentos: list[_Lancamento],
     resultado: ImportacaoPlanilhaOut,
     agora: datetime,
+    id_unidade: int,
 ) -> int:
     planejamento = db.scalar(
         select(PlanejamentoEstrategico)
@@ -530,6 +579,8 @@ def _sincronizar_monitoramento(
     if planejamento is None:
         planejamento = PlanejamentoEstrategico(
             pessoa_id_pessoa=user.id_pessoa,
+            nome=f"Importação planilha {agora.strftime('%d/%m/%Y')}",
+            descricao="Ciclo gerado automaticamente pela importação da planilha UFJ.",
             data_lancamento=agora,
         )
         db.add(planejamento)
@@ -553,12 +604,13 @@ def _sincronizar_monitoramento(
             select(PlanejamentoGeralObjetivo).where(
                 PlanejamentoGeralObjetivo.planejamento_idplanejamento == planejamento.idplanejamento,
                 PlanejamentoGeralObjetivo.objetivos_estrategicos_id_objetivo == id_objetivo,
+                PlanejamentoGeralObjetivo.id_unidade == id_unidade,
             )
         )
         if geral is None:
             geral = PlanejamentoGeralObjetivo(
                 prazo_final=prazo,
-                id_unidade=user.pessoa.id_unidade,
+                id_unidade=id_unidade,
                 percentual_andamento=media,
                 consecucao=consecucao,
                 objetivos_estrategicos_id_objetivo=id_objetivo,

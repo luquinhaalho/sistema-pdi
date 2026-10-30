@@ -23,7 +23,7 @@ class ExecucaoMeta(ColunasAuditoriaMixin, Base):
 
     meta_indicadorcol: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     pessoa_meta_id_pessoa_meta: Mapped[int] = mapped_column(
-        ForeignKey("planejamento_geral_objetivo.id_planejamento_meta"),
+        ForeignKey("planejamento_meta.id_planejamento_meta"),
         nullable=False,
     )
     percentual_de_andamento: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)

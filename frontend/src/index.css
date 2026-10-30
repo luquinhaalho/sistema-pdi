@@ -1,0 +1,33 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Source Sans 3', ui-sans-serif, sans-serif;
+  --font-display: 'Source Serif 4', Georgia, serif;
+  --color-ufj-blue: #003399;
+  --color-ufj-blue-dark: #002266;
+  --color-ufj-blue-soft: #e8eef8;
+  --color-ufj-ink: #0a0a0a;
+  --color-ufj-muted: #5c6570;
+  --color-ufj-line: #d8dee8;
+  --color-ufj-surface: #f5f7fb;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    color: var(--color-ufj-ink);
+    background: var(--color-ufj-surface);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+}

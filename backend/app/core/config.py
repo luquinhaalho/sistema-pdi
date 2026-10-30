@@ -39,7 +39,9 @@ class Settings(BaseSettings):
     jwt_algorithm: str = Field(default="HS256")
     jwt_access_token_expire_minutes: int = Field(default=30)
 
-    cors_origins: str = Field(default="http://localhost:5173")
+    cors_origins: str = Field(
+        default="http://localhost:5173,http://127.0.0.1:5173",
+    )
 
     upload_dir: str = Field(default="./backend/uploads")
     max_upload_bytes: int = Field(default=10_485_760)

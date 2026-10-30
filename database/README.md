@@ -14,6 +14,20 @@ No MySQL Workbench ou no cliente `mysql`:
 mysql -u root -p < sql_stagio_2.sql
 ```
 
+Se o banco já existia sem `nome`/`descricao` em `planejamento_estrategico`:
+
+```bash
+mysql -u root -p < alter_planejamento_nome_descricao.sql
+```
+
+Ciclos de PDI (tabela `pdi` + `objetivos_estrategicos.id_pdi`) — exceção acordada:
+
+```bash
+mysql -u root -p < alter_pdi.sql
+```
+
+Isso cria o PDI 2024–2027 e vincula os objetivos já cadastrados a ele.
+
 ## Observações para o ORM (sem mudar o SQL)
 
 - `pessoa.id_unidade` e `planejamento_geral_objetivo.id_unidade` são `INT` **sem** tabela `unidade` e **sem** FK. O código trata como identificador numérico.

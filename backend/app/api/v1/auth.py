@@ -8,9 +8,11 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, hash_password, verify_password
 from app.models.pessoa import Pessoa
 from app.schemas.auth import CurrentUserResponse, LoginRequest, TokenResponse
+from app.schemas.usuario import MensagemOut, SenhaUpdate
+from app.services.percentual_acesso import pode_alterar_percentual
 
 router = APIRouter(prefix="/auth", tags=["autenticação"])
 
@@ -65,6 +67,7 @@ def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
     token = create_access_token(
         subject=pessoa.id_pessoa,
         perfil=login_row.perfil.value,
+        senha_hash=pessoa.senha_hash,
     )
     return TokenResponse(
         access_token=token,
@@ -78,12 +81,51 @@ def login(payload: LoginRequest, db: DbSession) -> TokenResponse:
     response_model=CurrentUserResponse,
     summary="Usuário autenticado",
 )
-def me(current: CurrentUser) -> CurrentUserResponse:
+def me(current: CurrentUser, db: DbSession) -> CurrentUserResponse:
     """Retorna identidade e perfil do token Bearer atual."""
     return CurrentUserResponse(
         id_pessoa=current.pessoa.id_pessoa,
         email=current.pessoa.email,
         nome=current.pessoa.nome,
         id_unidade=current.pessoa.id_unidade,
+        categoria=current.pessoa.categoria,
         perfil=current.perfil,
+        pode_alterar_percentual=pode_alterar_percentual(db, current),
     )
+
+
+@router.post(
+    "/senha",
+    response_model=MensagemOut,
+    summary="Trocar a própria senha",
+)
+def trocar_senha(payload: SenhaUpdate, current: CurrentUser, db: DbSession) -> MensagemOut:
+    """Confere a senha atual e grava um novo hash. O token antigo deixa de valer."""
+    if payload.senha_nova == payload.senha_atual:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "VALIDATION_ERROR", "message": "A senha nova deve ser diferente da atual."},
+        )
+    if not verify_password(payload.senha_atual, current.pessoa.senha_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "INVALID_CREDENTIALS", "message": "Senha atual inválida."},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    current.pessoa.senha_hash = hash_password(payload.senha_nova)
+    db.add(current.pessoa)
+    db.commit()
+    return MensagemOut(message="Senha alterada. Entre novamente.")
+
+
+@router.post(
+    "/logout",
+    response_model=MensagemOut,
+    summary="Encerrar sessão",
+)
+def logout(_current: CurrentUser) -> MensagemOut:
+    """O JWT não fica gravado no banco. O cliente deve apagar o token ao receber esta resposta.
+
+    A troca de senha invalida tokens já emitidos. Este logout encerra o uso local da sessão.
+    """
+    return MensagemOut(message="Sessão encerrada. Descarte o token neste dispositivo.")

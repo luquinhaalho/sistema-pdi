@@ -84,7 +84,7 @@ class PessoaJuridica(ColunasAuditoriaMixin, Base):
         ForeignKey("pessoa.id_pessoa"),
         primary_key=True,
     )
-    cnpj: Mapped[str] = mapped_column(String(14), nullable=False, unique=True)
+    cnpj: Mapped[str | None] = mapped_column(String(14), nullable=True, unique=True)
     razao_social: Mapped[str | None] = mapped_column(String(255), nullable=True)
     nome_fantasia: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
@@ -113,7 +113,7 @@ class IndicadorPessoa(ColunasAuditoriaMixin, Base):
     __tablename__ = "indicador_pessoa"
 
     idindicador_pessoa: Mapped[int] = mapped_column(
-        Integer, primary_key=True, autoincrement=True
+        Integer, primary_key=True, autoincrement=False
     )
     indicadores_id_indicador: Mapped[int] = mapped_column(
         ForeignKey("indicadores.id_indicador"),

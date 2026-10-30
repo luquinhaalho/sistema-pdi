@@ -26,6 +26,8 @@ class PlanejamentoEstrategico(ColunasAuditoriaMixin, Base):
 
     idplanejamento: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     pessoa_id_pessoa: Mapped[int] = mapped_column(ForeignKey("pessoa.id_pessoa"), nullable=False)
+    nome: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    descricao: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     pessoa: Mapped[Pessoa] = relationship(back_populates="planejamentos")
     objetivos: Mapped[list[PlanejamentoGeralObjetivo]] = relationship(
@@ -34,9 +36,9 @@ class PlanejamentoEstrategico(ColunasAuditoriaMixin, Base):
 
 
 class PlanejamentoGeralObjetivo(ColunasAuditoriaMixin, Base):
-    """Tabela `planejamento_geral_objetivo` (andamento e consecução do objetivo no PDI)."""
+    """Tabela `planejamento_meta` (andamento e consecução do objetivo no PDI)."""
 
-    __tablename__ = "planejamento_geral_objetivo"
+    __tablename__ = "planejamento_meta"
 
     id_planejamento_meta: Mapped[int] = mapped_column(
         Integer, primary_key=True, autoincrement=True
@@ -44,6 +46,12 @@ class PlanejamentoGeralObjetivo(ColunasAuditoriaMixin, Base):
     prazo_final: Mapped[int] = mapped_column(YEAR, nullable=False)
     id_unidade: Mapped[int | None] = mapped_column(Integer, nullable=True)
     percentual_andamento: Mapped[Decimal] = mapped_column(Numeric(5, 2), nullable=False)
+    percentual_manual: Mapped[int] = mapped_column(TINYINT(1), nullable=False, default=0)
+    percentual_manual_por: Mapped[int | None] = mapped_column(
+        ForeignKey("pessoa.id_pessoa", ondelete="SET NULL"),
+        nullable=True,
+    )
+    percentual_manual_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     consecucao: Mapped[Consecucao | None] = mapped_column(
         Enum(Consecucao, native_enum=True, values_callable=lambda x: [e.value for e in x]),
         nullable=True,
@@ -75,7 +83,7 @@ class Notificacao(ColunasAuditoriaMixin, Base):
     link: Mapped[str | None] = mapped_column(String(255), nullable=True)
     data_criacao: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     planejamento_meta_id_planejamento_meta: Mapped[int] = mapped_column(
-        ForeignKey("planejamento_geral_objetivo.id_planejamento_meta"),
+        ForeignKey("planejamento_meta.id_planejamento_meta"),
         nullable=False,
     )
 

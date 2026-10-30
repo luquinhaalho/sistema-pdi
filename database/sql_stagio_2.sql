@@ -82,6 +82,8 @@ COLLATE = utf8mb4_0900_ai_ci;
 CREATE TABLE IF NOT EXISTS `monitoramento_metas`.`planejamento_estrategico` (
   `idplanejamento` INT NOT NULL AUTO_INCREMENT,
   `pessoa_id_pessoa` INT NOT NULL,
+  `nome` VARCHAR(120) NULL DEFAULT NULL COMMENT 'Título legível do ciclo de monitoramento.',
+  `descricao` TEXT NULL DEFAULT NULL COMMENT 'Contexto ou observações do planejamento.',
   `data_lancamento` DATETIME NULL DEFAULT NULL,
   `data_ultima_atualizacao` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`idplanejamento`),
@@ -161,7 +163,7 @@ COLLATE = utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS `monitoramento_metas`.`pessoa_juridica` (
   `pessoa_id` INT NOT NULL,
-  `cnpj` VARCHAR(14) NOT NULL,
+  `cnpj` VARCHAR(14) NULL DEFAULT NULL COMMENT 'Opcional para órgãos internos (PROPLAN, SETI, etc.).',
   `razao_social` VARCHAR(255) NULL DEFAULT NULL COMMENT 'O nome legal e oficial da entidade.',
   `nome_fantasia` VARCHAR(255) NULL DEFAULT NULL COMMENT 'O nome comercial ou pelo qual a entidade é conhecida.',
   `data_lancamento` DATETIME NULL DEFAULT NULL,

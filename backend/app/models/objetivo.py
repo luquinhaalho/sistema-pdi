@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy.dialects.mysql import TINYINT
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, ColunasAuditoriaMixin
 
 if TYPE_CHECKING:
     from app.models.execucao import ExecucaoMeta, ExecucaoMetaIndicador
+    from app.models.pdi import Pdi
     from app.models.pessoa import IndicadorPessoa
     from app.models.planejamento import PlanejamentoGeralObjetivo
 
@@ -24,7 +28,12 @@ class ObjetivoEstrategico(ColunasAuditoriaMixin, Base):
     codigo: Mapped[str] = mapped_column(String(10), nullable=False)
     descricao: Mapped[str] = mapped_column(Text, nullable=False)
     macroprocesso: Mapped[str] = mapped_column(String(100), nullable=False)
+    id_pdi: Mapped[int] = mapped_column(
+        ForeignKey("pdi.id_pdi", ondelete="RESTRICT"),
+        nullable=False,
+    )
 
+    pdi: Mapped[Pdi] = relationship(back_populates="objetivos")
     metas: Mapped[list[ObjetivoMeta]] = relationship(
         back_populates="objetivo",
         cascade="all, delete-orphan",
@@ -47,6 +56,13 @@ class ObjetivoMeta(ColunasAuditoriaMixin, Base):
     codigo: Mapped[str] = mapped_column(String(10), nullable=False)
     descricao: Mapped[str] = mapped_column(Text, nullable=False)
     prazo_sugerido: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    percentual_andamento: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    percentual_manual: Mapped[int] = mapped_column(TINYINT(1), nullable=False, default=0)
+    percentual_manual_por: Mapped[int | None] = mapped_column(
+        ForeignKey("pessoa.id_pessoa", ondelete="SET NULL"),
+        nullable=True,
+    )
+    percentual_manual_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     objetivo: Mapped[ObjetivoEstrategico] = relationship(back_populates="metas")
     indicadores: Mapped[list[Indicador]] = relationship(

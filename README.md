@@ -16,7 +16,7 @@ Scripts ETL antigos (`padronizador.py`, `popular.py`) foram **descartados** nest
 | ORM | SQLAlchemy 2.x |
 | Banco | MySQL (`monitoramento_metas`) |
 | Auth | JWT + RBAC via `pessoa_login.perfil` |
-| Front | React + Tailwind (próxima etapa) |
+| Front | React + TypeScript + Tailwind + Axios (`frontend/`) |
 
 ## Estrutura do repositório
 
@@ -24,7 +24,7 @@ Scripts ETL antigos (`padronizador.py`, `popular.py`) foram **descartados** nest
 sistema-pdi/
   database/          # SQL canônico (não editar a estrutura)
   backend/          # API FastAPI
-  frontend/         # SPA React (ainda não iniciado)
+  frontend/         # SPA React + Tailwind
   scripts_etl/      # ETL a refazer do zero
 ```
 
@@ -37,3 +37,11 @@ sistema-pdi/
 ## Autenticação
 
 Já implementada: `POST /api/v1/auth/login` e `GET /api/v1/auth/me`. Senha em `pessoa.senha_hash` (bcrypt); RBAC em `pessoa_login.perfil`. Detalhes e seed do admin em `backend/README.md`.
+
+## Como começar (frontend)
+
+1. Com a API em `http://127.0.0.1:8000`, entre em `frontend/`.
+2. Copie `.env.example` para `.env` (`VITE_API_URL`).
+3. `npm install` e `npm run dev` → `http://127.0.0.1:5173`.
+
+O JWT fica só em memória (recarregar a página exige novo login). Detalhes em `frontend/README.md`.

@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.models.enums import PerfilLogin
+from app.models.enums import CategoriaPessoa, PerfilLogin
 
 # Aceita e-mails institucionais e o domínio de laboratório `pdi.local`.
 EmailCampo = Annotated[
@@ -44,4 +44,6 @@ class CurrentUserResponse(BaseModel):
     email: EmailCampo
     nome: str | None = None
     id_unidade: int
+    categoria: CategoriaPessoa
     perfil: PerfilLogin
+    pode_alterar_percentual: bool = False

@@ -1,4 +1,4 @@
-"""Cria um usuário Administrador de desenvolvimento (sem alterar o schema).
+"""Cria unidade padrão e um usuário Administrador de desenvolvimento.
 
 Uso (com o MySQL já carregado via database/sql_stagio_2.sql):
 
@@ -9,7 +9,7 @@ Variáveis opcionais (padrão entre parênteses):
     SEED_ADMIN_EMAIL (admin@pdi.local)
     SEED_ADMIN_PASSWORD (Admin@123)
     SEED_ADMIN_NOME (Administrador PDI)
-    SEED_ADMIN_UNIDADE (1)
+    SEED_UNIDADE_NOME (Administração Central)
 """
 
 from __future__ import annotations
@@ -27,18 +27,29 @@ from app.core.security import hash_password  # noqa: E402
 from app.db.session import SessionLocal  # noqa: E402
 from app.models.enums import CategoriaPessoa, PerfilLogin, TipoPessoa  # noqa: E402
 from app.models.pessoa import Pessoa, PessoaLogin  # noqa: E402
+from app.services.unidades import garantir_unidade, nome_publico  # noqa: E402
 
 
 def main() -> None:
     email = os.getenv("SEED_ADMIN_EMAIL", "admin@pdi.local").strip().lower()
     password = os.getenv("SEED_ADMIN_PASSWORD", "Admin@123")
     nome = os.getenv("SEED_ADMIN_NOME", "Administrador PDI")
-    id_unidade = int(os.getenv("SEED_ADMIN_UNIDADE", "1"))
+    nome_unidade = os.getenv("SEED_UNIDADE_NOME", "Administração Central")
 
     db = SessionLocal()
     try:
+        agora = datetime.now()
+        unidade = garantir_unidade(db, nome_unidade, agora=agora)
+        db.commit()
+        id_unidade = unidade.id_pessoa
+        print(f"Unidade: {nome_publico(unidade)} (id_unidade={id_unidade})")
+
         existente = db.scalar(select(Pessoa).where(Pessoa.email == email))
         if existente is not None:
+            if existente.id_unidade != id_unidade:
+                existente.id_unidade = id_unidade
+                db.commit()
+                print(f"id_unidade do admin atualizado para {id_unidade}.")
             print(f"Já existe pessoa com e-mail {email} (id_pessoa={existente.id_pessoa}).")
             login = db.scalar(
                 select(PessoaLogin).where(PessoaLogin.pessoa_id == existente.id_pessoa)
@@ -49,7 +60,7 @@ def main() -> None:
                     pessoa_id=existente.id_pessoa,
                     perfil=PerfilLogin.ADMINISTRADOR,
                     senha=None,
-                    data_lancamento=datetime.now(),
+                    data_lancamento=agora,
                 )
                 db.add(login)
                 db.commit()
@@ -59,7 +70,6 @@ def main() -> None:
             print("Nenhuma senha foi alterada. Para resetar, atualize senha_hash manualmente.")
             return
 
-        agora = datetime.now()
         pessoa = Pessoa(
             email=email,
             senha_hash=hash_password(password),
@@ -88,6 +98,7 @@ def main() -> None:
         print(f"  senha:    {password}")
         print(f"  perfil:   {PerfilLogin.ADMINISTRADOR.value}")
         print(f"  id_pessoa:{pessoa.id_pessoa}")
+        print(f"  unidade:  {nome_publico(unidade)} (id={id_unidade})")
         print("Faça login em POST /api/v1/auth/login e use o token no Authorize do /docs.")
     except Exception as exc:  # noqa: BLE001 — script CLI
         db.rollback()

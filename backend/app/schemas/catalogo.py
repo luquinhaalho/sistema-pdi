@@ -14,6 +14,7 @@ class ObjetivoCreate(BaseModel):
     codigo: str = Field(min_length=1, max_length=10)
     descricao: str = Field(min_length=1)
     macroprocesso: str = Field(min_length=1, max_length=100)
+    id_pdi: int
 
 
 class ObjetivoUpdate(BaseModel):
@@ -22,6 +23,7 @@ class ObjetivoUpdate(BaseModel):
     codigo: str | None = Field(default=None, min_length=1, max_length=10)
     descricao: str | None = Field(default=None, min_length=1)
     macroprocesso: str | None = Field(default=None, min_length=1, max_length=100)
+    id_pdi: int | None = None
 
 
 class ObjetivoOut(BaseModel):
@@ -33,6 +35,7 @@ class ObjetivoOut(BaseModel):
     codigo: str
     descricao: str
     macroprocesso: str
+    id_pdi: int
     data_lancamento: datetime | None = None
     data_ultima_atualizacao: datetime | None = None
 
@@ -65,8 +68,20 @@ class MetaOut(BaseModel):
     codigo: str
     descricao: str
     prazo_sugerido: str | None = None
+    percentual_andamento: Decimal | None = None
+    percentual_automatico: Decimal | None = None
+    percentual_manual: bool = False
+    percentual_manual_por: int | None = None
+    percentual_manual_por_nome: str | None = None
+    percentual_manual_em: datetime | None = None
     data_lancamento: datetime | None = None
     data_ultima_atualizacao: datetime | None = None
+
+
+class MetaPercentualUpdate(BaseModel):
+    """Override manual do percentual consolidado da meta."""
+
+    percentual_andamento: Decimal = Field(ge=0, le=999.99)
 
 
 class IndicadorCreate(BaseModel):

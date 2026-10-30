@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.core.security import TokenDecodeError, parse_token_subject_and_perfil
+from app.core.security import TokenDecodeError, parse_token_subject_and_perfil, password_stamp
 from app.db.session import get_db
 from app.models.enums import PerfilLogin
 from app.models.pessoa import Pessoa, PessoaLogin
@@ -62,7 +62,7 @@ def get_current_user(
         raise _unauthorized("Token ausente. Envie Authorization: Bearer <token>.")
 
     try:
-        id_pessoa, _perfil_claim = parse_token_subject_and_perfil(credentials.credentials)
+        id_pessoa, _perfil_claim, stamp = parse_token_subject_and_perfil(credentials.credentials)
     except TokenDecodeError:
         raise _unauthorized("Token inválido ou expirado.") from None
 
@@ -71,7 +71,7 @@ def get_current_user(
         .where(Pessoa.id_pessoa == id_pessoa)
         .options(selectinload(Pessoa.logins))
     )
-    if pessoa is None:
+    if pessoa is None or stamp != password_stamp(pessoa.senha_hash):
         raise _unauthorized("Token inválido ou expirado.")
 
     login = next(iter(pessoa.logins), None)

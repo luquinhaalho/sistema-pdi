@@ -14,7 +14,12 @@ from app.models.execucao import ExecucaoMeta
 from app.models.objetivo import Indicador, ObjetivoEstrategico, ObjetivoMeta
 from app.models.planejamento import Notificacao, PlanejamentoGeralObjetivo
 from app.schemas.dashboard import AndamentoDashboard, DashboardOut, TotaisDashboard
-from app.services.escopo import aplicar_visibilidade_planejamento
+from app.services.escopo import (
+    aplicar_visibilidade_indicador,
+    aplicar_visibilidade_meta,
+    aplicar_visibilidade_objetivo,
+    aplicar_visibilidade_planejamento,
+)
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -33,9 +38,18 @@ def resumo(
     user: AuthenticatedUser = Depends(require_perfil(*TODOS)),
 ) -> DashboardOut:
     """Uma chamada para o front montar cards e a lista recente, sem recarregar a página."""
-    objetivos = db.scalar(select(func.count()).select_from(ObjetivoEstrategico)) or 0
-    metas = db.scalar(select(func.count()).select_from(ObjetivoMeta)) or 0
-    indicadores = db.scalar(select(func.count()).select_from(Indicador)) or 0
+    stmt_obj = aplicar_visibilidade_objetivo(select(ObjetivoEstrategico), user)
+    objetivos = (
+        db.scalar(select(func.count()).select_from(stmt_obj.order_by(None).subquery())) or 0
+    )
+    stmt_meta = aplicar_visibilidade_meta(select(ObjetivoMeta), user)
+    metas = (
+        db.scalar(select(func.count()).select_from(stmt_meta.order_by(None).subquery())) or 0
+    )
+    stmt_ind = aplicar_visibilidade_indicador(select(Indicador), user)
+    indicadores = (
+        db.scalar(select(func.count()).select_from(stmt_ind.order_by(None).subquery())) or 0
+    )
 
     base = _base_planejamento(user).subquery()
     planejamentos = db.scalar(select(func.count()).select_from(base)) or 0

@@ -31,3 +31,10 @@ def test_consulta_nao_importa_planilha(client: TestClient) -> None:
     )
     assert resposta.status_code == 403
     assert resposta.json()["error"]["code"] == "FORBIDDEN"
+
+
+def test_consulta_nao_lista_feedbacks(client: TestClient) -> None:
+    app.dependency_overrides[get_current_user] = lambda: usuario(PerfilLogin.CONSULTA)
+    resposta = client.get("/api/v1/feedbacks")
+    assert resposta.status_code == 403
+    assert resposta.json()["error"]["code"] == "FORBIDDEN"

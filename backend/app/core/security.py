@@ -6,6 +6,7 @@ Autenticação usa apenas `pessoa.senha_hash`. A coluna `pessoa_login.senha`
 
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -36,10 +37,16 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return False
 
 
+def password_stamp(senha_hash: str) -> str:
+    """Trecho do hash da senha gravado no JWT. Trocar a senha invalida o token."""
+    return hashlib.sha256(senha_hash.encode("utf-8")).hexdigest()[:16]
+
+
 def create_access_token(
     *,
     subject: int,
     perfil: str,
+    senha_hash: str,
     extra_claims: dict[str, Any] | None = None,
 ) -> str:
     """Emite access token HS256 com `sub` = id_pessoa e `perfil` do RBAC."""
@@ -49,6 +56,7 @@ def create_access_token(
     payload: dict[str, Any] = {
         "sub": str(subject),
         "perfil": perfil,
+        "ph": password_stamp(senha_hash),
         "iat": int(now.timestamp()),
         "exp": expire,
     }
@@ -75,14 +83,15 @@ class TokenDecodeError(Exception):
     """Token ausente, malformado, expirado ou com claims incompletos."""
 
 
-def parse_token_subject_and_perfil(token: str) -> tuple[int, str]:
-    """Extrai `(id_pessoa, perfil)` do JWT ou levanta `TokenDecodeError`."""
+def parse_token_subject_and_perfil(token: str) -> tuple[int, str, str]:
+    """Extrai `(id_pessoa, perfil, carimbo_da_senha)` do JWT ou levanta `TokenDecodeError`."""
     try:
         payload = decode_access_token(token)
         sub = payload.get("sub")
         perfil = payload.get("perfil")
-        if sub is None or perfil is None:
+        stamp = payload.get("ph")
+        if sub is None or perfil is None or not stamp:
             raise TokenDecodeError("claims incompletos")
-        return int(sub), str(perfil)
+        return int(sub), str(perfil), str(stamp)
     except (JWTError, ValueError, TypeError) as exc:
         raise TokenDecodeError(str(exc)) from exc

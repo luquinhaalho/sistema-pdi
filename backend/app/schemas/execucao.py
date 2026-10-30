@@ -1,9 +1,9 @@
-"""Leitura de execução de meta e evidências."""
+"""Leitura e atualização de execução de meta e evidências."""
 
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExecucaoIndicadorOut(BaseModel):
@@ -30,3 +30,9 @@ class ExecucaoOut(BaseModel):
     anexo_path: str | None = None
     data_lancamento: datetime | None = None
     indicadores: list[ExecucaoIndicadorOut] = []
+
+
+class ExecucaoPercentualUpdate(BaseModel):
+    """Edição do percentual (somente PROPLAN Instituição/Técnico)."""
+
+    percentual_de_andamento: Decimal = Field(ge=0, le=999.99)

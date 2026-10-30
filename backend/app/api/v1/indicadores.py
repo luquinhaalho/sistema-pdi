@@ -10,7 +10,7 @@ from app.api.deps import AuthenticatedUser, DbSession, require_perfil
 from app.api.http import nao_encontrado
 from app.api.paginacao import Limit, Offset
 from app.core.rbac import CATALOGO_ESCRITA, TODOS
-from app.models.objetivo import Indicador, ObjetivoMeta
+from app.models.objetivo import Indicador, ObjetivoEstrategico, ObjetivoMeta
 from app.models.pessoa import IndicadorPessoa, Pessoa
 from app.schemas.catalogo import (
     IndicadorCreate,
@@ -20,6 +20,7 @@ from app.schemas.catalogo import (
     ResponsavelOut,
 )
 from app.schemas.common import Page
+from app.services.escopo import aplicar_visibilidade_indicador, objetivo_visivel
 
 router = APIRouter(prefix="/indicadores", tags=["indicadores"])
 
@@ -44,18 +45,27 @@ def _responsavel_out(row: IndicadorPessoa) -> ResponsavelOut:
 @router.get("", response_model=Page[IndicadorOut], summary="Listar indicadores")
 def listar(
     db: DbSession,
-    _user: AuthenticatedUser = Depends(require_perfil(*TODOS)),
+    user: AuthenticatedUser = Depends(require_perfil(*TODOS)),
     id_meta: int | None = None,
+    id_pdi: int | None = None,
     limit: Limit = 50,
     offset: Offset = 0,
 ) -> Page[IndicadorOut]:
-    """Filtra pela meta quando `id_meta` é informado."""
+    """Filtra pela meta, ciclo PDI e unidade (exceto visão global)."""
     stmt = select(Indicador)
-    count_stmt = select(func.count()).select_from(Indicador)
+    stmt = aplicar_visibilidade_indicador(stmt, user)
+    if id_pdi is not None:
+        stmt = (
+            stmt.join(ObjetivoMeta, ObjetivoMeta.id_meta == Indicador.id_meta)
+            .join(
+                ObjetivoEstrategico,
+                ObjetivoEstrategico.id_objetivo == ObjetivoMeta.id_objetivo,
+            )
+            .where(ObjetivoEstrategico.id_pdi == id_pdi)
+        )
     if id_meta is not None:
         stmt = stmt.where(Indicador.id_meta == id_meta)
-        count_stmt = count_stmt.where(Indicador.id_meta == id_meta)
-    total = db.scalar(count_stmt) or 0
+    total = db.scalar(select(func.count()).select_from(stmt.order_by(None).subquery())) or 0
     rows = db.scalars(stmt.order_by(Indicador.id_indicador).offset(offset).limit(limit)).all()
     return Page(items=list(rows), total=total, limit=limit, offset=offset)
 
@@ -64,10 +74,14 @@ def listar(
 def detalhar(
     id_indicador: int,
     db: DbSession,
-    _user: AuthenticatedUser = Depends(require_perfil(*TODOS)),
+    user: AuthenticatedUser = Depends(require_perfil(*TODOS)),
 ) -> Indicador:
-    """Um indicador pelo id."""
-    return _obter(db, id_indicador)
+    """Um indicador pelo id, se o objetivo estiver no recorte da unidade."""
+    row = _obter(db, id_indicador)
+    meta = db.get(ObjetivoMeta, row.id_meta)
+    if meta is None or not objetivo_visivel(db, meta.id_objetivo, user):
+        nao_encontrado("Indicador não encontrado.")
+    return row
 
 
 @router.post(
@@ -164,6 +178,7 @@ def vincular_responsavel(
     if pessoa is None:
         nao_encontrado("Pessoa não encontrada.")
     row = IndicadorPessoa(
+        idindicador_pessoa=(db.scalar(select(func.max(IndicadorPessoa.idindicador_pessoa))) or 0) + 1,
         indicadores_id_indicador=id_indicador,
         pessoa_id_pessoa=payload.pessoa_id,
         tipo_de_responsabilidade=payload.tipo_de_responsabilidade,
