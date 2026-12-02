@@ -1,0 +1,73 @@
+# Implantação (servidor da faculdade): MySQL + API + front estático (nginx).
+#
+#   cp .env.example .env     # defina DB_PASSWORD, JWT_SECRET_KEY, PUBLIC_*_URL
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Não cria usuário de desenvolvimento. Para o primeiro administrador:
+#   docker compose -f docker-compose.prod.yml run --rm \
+#     -e SEED_ADMIN_EMAIL=voce@ufj.edu.br -e SEED_ADMIN_PASSWORD='SenhaForte!' backend \
+#     python -m scripts.seed_admin
+#
+# PUBLIC_API_URL é embutida no front e precisa ser acessível pelo navegador do usuário.
+
+name: sistema-pdi-prod
+
+services:
+  db:
+    image: mysql:8.4
+    restart: always
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+      MYSQL_DATABASE: ${DB_NAME:-monitoramento_metas}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sh:/docker-entrypoint-initdb.d/00-init.sh:ro
+      - ./database:/sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      target: prod
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &backend-env
+      APP_ENV: production
+      APP_DEBUG: "false"
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+      DB_NAME: ${DB_NAME:-monitoramento_metas}
+      DATABASE_URL: ""
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Defina JWT_SECRET_KEY no .env (openssl rand -hex 32)}
+      CORS_ORIGINS: ${PUBLIC_FRONTEND_URL:-http://localhost:8080}
+      UPLOAD_DIR: /data/uploads
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - uploads:/data/uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      target: prod
+      args:
+        VITE_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+
+volumes:
+  mysql_data:
+  uploads:

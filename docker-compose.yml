@@ -1,0 +1,96 @@
+# Ambiente de DESENVOLVIMENTO completo: MySQL + API (reload) + front (Vite, HMR).
+#
+#   docker compose up --build
+#
+# Front:   http://localhost:5173        API/Swagger: http://localhost:8000/docs
+# MySQL:   localhost:${DB_PUBLISH_PORT:-3307} (usuário root)
+# Login de desenvolvimento (criado pelo serviço `seed`): admin@pdi.local / Admin@123
+#
+# Funciona sem arquivo .env. Para trocar senha/portas, defina as variáveis abaixo
+# no .env da raiz (o Compose o lê automaticamente).
+
+name: sistema-pdi
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-pdi_dev_password}
+      MYSQL_DATABASE: ${DB_NAME:-monitoramento_metas}
+    ports:
+      - "${DB_PUBLISH_PORT:-3307}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sh:/docker-entrypoint-initdb.d/00-init.sh:ro
+      - ./database:/sql:ro
+      # 00-init.sh aplica database/*.sql na ordem certa, só na primeira criação do volume.
+    healthcheck:
+      # -h 127.0.0.1 força TCP: só responde depois que os scripts de init terminaram.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  backend:
+    build:
+      context: ./backend
+      target: dev
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: &backend-env
+      APP_ENV: development
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ${DB_PASSWORD:-pdi_dev_password}
+      DB_NAME: ${DB_NAME:-monitoramento_metas}
+      DATABASE_URL: ""
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev_only_secret_change_me}
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      UPLOAD_DIR: /data/uploads
+      WATCHFILES_FORCE_POLLING: "true"
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./backend:/app/backend
+      - uploads:/data/uploads
+
+  # Cria unidade + administrador de desenvolvimento (idempotente) e termina.
+  seed:
+    build:
+      context: ./backend
+      target: dev
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *backend-env
+    command: ["python", "-m", "scripts.seed_admin"]
+    restart: "no"
+    volumes:
+      - ./backend:/app/backend
+
+  frontend:
+    build:
+      context: ./frontend
+      target: dev
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: http://localhost:${BACKEND_PORT:-8000}
+      VITE_USE_POLLING: "true"
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      # Mantém o node_modules da imagem (não sobrescrito pelo bind mount).
+      - /app/node_modules
+
+volumes:
+  mysql_data:
+  uploads:

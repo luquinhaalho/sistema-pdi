@@ -28,6 +28,14 @@ mysql -u root -p < alter_pdi.sql
 
 Isso cria o PDI 2024–2027 e vincula os objetivos já cadastrados a ele.
 
+O dump cria a tabela `planejamento_geral_objetivo`, mas os modelos usam `planejamento_meta`. Em bancos novos, aplique logo após o dump:
+
+```bash
+mysql -u root -p < alter_planejamento_meta.sql
+```
+
+No Docker, `docker/mysql/init.sh` aplica automaticamente, nesta ordem: `sql_stagio_2.sql`, `alter_planejamento_meta.sql`, `alter_pdi.sql`, `alter_percentual_manual.sql` e `feedback.sql`. (`alter_planejamento_nome_descricao.sql` não entra: o dump já traz essas colunas.) Para um script novo rodar no Docker, acrescente o nome dele na lista de `init.sh`.
+
 ## Observações para o ORM (sem mudar o SQL)
 
 - `pessoa.id_unidade` e `planejamento_geral_objetivo.id_unidade` são `INT` **sem** tabela `unidade` e **sem** FK. O código trata como identificador numérico.

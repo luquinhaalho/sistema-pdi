@@ -7,13 +7,13 @@ import { Spinner } from '../components/ui/Spinner'
 import { useAuth } from '../context/AuthContext'
 import { api } from '../lib/api'
 import { mensagemErro } from '../lib/errors'
+import { carregarTodasPaginas } from '../lib/paginacao'
 import { PERFIS_LANCAMENTO, pode } from '../lib/rbac'
 import type {
   Execucao,
   Indicador,
   Meta,
   Objetivo,
-  Page,
   PlanejamentoObjetivo,
 } from '../types/api'
 
@@ -36,23 +36,6 @@ const formVazio: FormLancamento = {
   id_meta: '',
   id_indicador: '',
   percentual_de_andamento: '',
-}
-
-/** A API aceita no máximo 200 por página (`Limit` no backend). */
-const PAGE_LIMIT = 200
-
-async function carregarTodasPaginas<T>(path: string): Promise<T[]> {
-  const items: T[] = []
-  let offset = 0
-  for (;;) {
-    const { data } = await api.get<Page<T>>(path, {
-      params: { limit: PAGE_LIMIT, offset },
-    })
-    items.push(...data.items)
-    if (items.length >= data.total || data.items.length === 0) break
-    offset += PAGE_LIMIT
-  }
-  return items
 }
 
 function nomeArquivo(path: string | null | undefined, fallback: string) {
@@ -100,6 +83,10 @@ export function ExecucoesPage() {
   /** 0 = normal; 1 = 1ª confirmação; 2 = 2ª confirmação de exclusão. */
   const [deleteStep, setDeleteStep] = useState(0)
   const [deleting, setDeleting] = useState(false)
+  const [filtroEixo, setFiltroEixo] = useState('')
+  const [filtroUnidade, setFiltroUnidade] = useState('')
+  const [filtroObjetivo, setFiltroObjetivo] = useState('')
+  const [ordemPercentual, setOrdemPercentual] = useState<'' | 'asc' | 'desc'>('')
 
   const metasDoObjetivo = useMemo(() => {
     if (!form.id_objetivo) return []
@@ -159,12 +146,24 @@ export function ExecucoesPage() {
     return map
   }, [indicadores])
 
+  const planejamentoPorId = useMemo(() => {
+    const map = new Map<number, PlanejamentoObjetivo>()
+    for (const p of planejamentos) map.set(p.id_planejamento_meta, p)
+    return map
+  }, [planejamentos])
+
   function rotulosExecucao(item: Execucao) {
     const meta = metaPorId.get(item.objetivo_metas_id_meta)
     const objetivo = meta ? objetivoPorId.get(meta.id_objetivo) : undefined
     const idIndicador = item.indicadores[0]?.indicadores_id_indicador
     const indicador = idIndicador != null ? indicadorPorId.get(idIndicador) : undefined
+    const planejamento = planejamentoPorId.get(item.pessoa_meta_id_pessoa_meta)
+    const idUnidade = planejamento?.id_unidade ?? null
     return {
+      unidade:
+        planejamento?.nome_unidade ||
+        (idUnidade != null ? `#${idUnidade}` : '—'),
+      eixo: objetivo?.macroprocesso || '—',
       objetivo: objetivo ? `${objetivo.codigo} — ${objetivo.descricao}` : '—',
       meta: meta ? `${meta.codigo} — ${meta.descricao}` : `#${item.objetivo_metas_id_meta}`,
       indicador: indicador
@@ -173,6 +172,59 @@ export function ExecucoesPage() {
           ? `#${idIndicador}`
           : '—',
     }
+  }
+
+  const linhas = useMemo(
+    () => items.map((item) => ({ item, rotulos: rotulosExecucao(item) })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, metaPorId, objetivoPorId, indicadorPorId, planejamentoPorId],
+  )
+
+  const opcoesEixo = useMemo(
+    () => [...new Set(linhas.map((l) => l.rotulos.eixo))].sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [linhas],
+  )
+  const opcoesUnidade = useMemo(
+    () =>
+      [...new Set(linhas.map((l) => l.rotulos.unidade))].sort((a, b) =>
+        a.localeCompare(b, 'pt-BR'),
+      ),
+    [linhas],
+  )
+  const opcoesObjetivo = useMemo(
+    () =>
+      [...new Set(linhas.map((l) => l.rotulos.objetivo))].sort((a, b) =>
+        a.localeCompare(b, 'pt-BR', { numeric: true }),
+      ),
+    [linhas],
+  )
+
+  const linhasVisiveis = useMemo(() => {
+    const filtradas = linhas.filter(
+      (l) =>
+        (!filtroEixo || l.rotulos.eixo === filtroEixo) &&
+        (!filtroUnidade || l.rotulos.unidade === filtroUnidade) &&
+        (!filtroObjetivo || l.rotulos.objetivo === filtroObjetivo),
+    )
+    if (!ordemPercentual) return filtradas
+    const sinal = ordemPercentual === 'asc' ? 1 : -1
+    return [...filtradas].sort((a, b) => {
+      const pa = a.item.percentual_de_andamento
+      const pb = b.item.percentual_de_andamento
+      if (pa == null && pb == null) return 0
+      if (pa == null) return 1
+      if (pb == null) return -1
+      return (Number(pa) - Number(pb)) * sinal
+    })
+  }, [linhas, filtroEixo, filtroUnidade, filtroObjetivo, ordemPercentual])
+
+  const filtrosAtivos = !!(filtroEixo || filtroUnidade || filtroObjetivo || ordemPercentual)
+
+  function limparFiltros() {
+    setFiltroEixo('')
+    setFiltroUnidade('')
+    setFiltroObjetivo('')
+    setOrdemPercentual('')
   }
 
   async function carregar() {
@@ -546,10 +598,82 @@ export function ExecucoesPage() {
       {loading ? (
         <Spinner />
       ) : (
+        <>
+        <div className="mb-3 grid gap-3 border border-ufj-line bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <Label htmlFor="f-eixo">Macroprocesso</Label>
+            <Select
+              id="f-eixo"
+              value={filtroEixo}
+              onChange={(e) => setFiltroEixo(e.target.value)}
+            >
+              <option value="">Todos</option>
+              {opcoesEixo.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="f-unidade">Unidade responsável</Label>
+            <Select
+              id="f-unidade"
+              value={filtroUnidade}
+              onChange={(e) => setFiltroUnidade(e.target.value)}
+            >
+              <option value="">Todas</option>
+              {opcoesUnidade.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="f-objetivo">Objetivo</Label>
+            <Select
+              id="f-objetivo"
+              value={filtroObjetivo}
+              onChange={(e) => setFiltroObjetivo(e.target.value)}
+            >
+              <option value="">Todos</option>
+              {opcoesObjetivo.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <Label htmlFor="f-ordem">Percentual</Label>
+            <Select
+              id="f-ordem"
+              value={ordemPercentual}
+              onChange={(e) => setOrdemPercentual(e.target.value as '' | 'asc' | 'desc')}
+            >
+              <option value="">Sem ordenação</option>
+              <option value="asc">Crescente</option>
+              <option value="desc">Decrescente</option>
+            </Select>
+          </div>
+          <div className="flex items-center justify-between gap-3 sm:col-span-2 lg:col-span-4">
+            <span className="text-xs text-ufj-muted">
+              {linhasVisiveis.length} de {linhas.length} lançamento(s)
+            </span>
+            {filtrosAtivos ? (
+              <Button type="button" variant="ghost" onClick={limparFiltros}>
+                Limpar filtros
+              </Button>
+            ) : null}
+          </div>
+        </div>
         <div className="overflow-x-auto border border-ufj-line bg-white">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-ufj-blue-soft text-ufj-blue-dark">
               <tr>
+                <th className="px-3 py-2">Eixo / macroprocesso</th>
+                <th className="px-3 py-2">Unidade responsável</th>
                 <th className="px-3 py-2">Objetivo</th>
                 <th className="px-3 py-2">Meta</th>
                 <th className="px-3 py-2">Indicador</th>
@@ -559,10 +683,18 @@ export function ExecucoesPage() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => {
-                const rotulos = rotulosExecucao(item)
+              {linhasVisiveis.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="px-3 py-6 text-center text-ufj-muted">
+                    Nenhum lançamento encontrado com os filtros atuais.
+                  </td>
+                </tr>
+              ) : null}
+              {linhasVisiveis.map(({ item, rotulos }) => {
                 return (
                   <tr key={item.meta_indicadorcol} className="border-t border-ufj-line align-top">
+                    <td className="px-3 py-2 max-w-[10rem]">{rotulos.eixo}</td>
+                    <td className="px-3 py-2 max-w-[10rem]">{rotulos.unidade}</td>
                     <td className="px-3 py-2 max-w-[12rem]">{rotulos.objetivo}</td>
                     <td className="px-3 py-2 max-w-[12rem]">{rotulos.meta}</td>
                     <td className="px-3 py-2 max-w-[14rem]">{rotulos.indicador}</td>
@@ -655,6 +787,7 @@ export function ExecucoesPage() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       <Modal

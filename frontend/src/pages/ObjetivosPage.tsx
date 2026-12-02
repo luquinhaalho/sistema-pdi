@@ -244,9 +244,11 @@ export function ObjetivosPage() {
   function abrirMetaPct(meta: Meta) {
     setMetaPct(meta)
     setFormMetaPct(
-      meta.percentual_andamento !== null && meta.percentual_andamento !== undefined
+      meta.percentual_manual &&
+      meta.percentual_andamento !== null &&
+      meta.percentual_andamento !== undefined
         ? String(meta.percentual_andamento)
-        : String(meta.percentual_automatico ?? '0'),
+        : String(meta.percentual_automatico ?? meta.percentual_andamento ?? '0'),
     )
     setOk(null)
     setError(null)
@@ -941,7 +943,10 @@ export function ObjetivosPage() {
                                         </span>
                                         <span className="ml-2 text-xs font-semibold text-ufj-blue">
                                           {fmtPct(
-                                            meta.percentual_andamento ?? meta.percentual_automatico,
+                                            meta.percentual_manual
+                                              ? meta.percentual_andamento
+                                              : (meta.percentual_automatico ??
+                                                  meta.percentual_andamento),
                                           )}
                                         </span>
                                       </p>

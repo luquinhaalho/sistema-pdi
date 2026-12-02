@@ -143,6 +143,8 @@ def lancar_andamento(
                     data_lancamento=agora,
                 )
             )
+        # Precisa estar no banco antes do SELECT do recálculo (média por indicador).
+        db.flush()
 
         media_obj = recalcular_apos_lancamento(
             db, id_meta=meta.id_meta, planejamento=planejamento
@@ -214,6 +216,7 @@ def atualizar_percentual_execucao(
     execucao.percentual_de_andamento = percentual
     for item in execucao.indicadores_execucao:
         item.percentual_de_andamento = percentual
+    db.flush()
     recalcular_apos_lancamento(
         db, id_meta=meta.id_meta, planejamento=planejamento
     )
@@ -304,6 +307,7 @@ def atualizar_execucao_completa(
                     data_lancamento=agora,
                 )
             )
+        db.flush()
 
         recalcular_apos_lancamento(
             db, id_meta=meta.id_meta, planejamento=planejamento
